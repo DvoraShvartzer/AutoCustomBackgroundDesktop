@@ -1,4 +1,4 @@
-﻿# End-to-end test on a disposable Windows machine (the CI runner). It runs the built
+# End-to-end test on a disposable Windows machine (the CI runner). It runs the built
 # install.exe and uninstall.exe for the signed-in user, without administrator rights as a
 # double-click would, clicks through their windows and takes screenshots of them, so it
 # changes that user's wallpaper, tasks and profile. Never run it on your own computer.
@@ -64,6 +64,10 @@ function New-Package([int]$DaysAhead, [switch]$Encrypted) {
     $config = Get-Content "$folder\Src\config.json" -Raw -Encoding UTF8 | ConvertFrom-Json
     $config.github.username = 'e2e-no-such-user-0'
     $config.wallpaper.targetDate = (Get-Date).AddDays($DaysAhead).ToString('yyyy-MM-dd')
+    # Fixed values, so the test does not depend on the repository's own choices.
+    $config.github.imagePath = 'backgrounds/1.jpg'
+    $config.wallpaper.targets.desktop = $true
+    $config.wallpaper.targets.lockScreen = $false
     if ($Encrypted) {
         # The picture is encrypted, as docs/index.html does, and the config names that file.
         $picture = [IO.File]::ReadAllBytes("$folder\backgrounds\1.jpg")
@@ -325,20 +329,27 @@ Test-That 'install.exe exited with 1 and installed nothing' { $exitCode -eq 1 -a
 
 # ---------------------------------------------------------------------------------------
 Write-Host "`n== 5. A silent install of $Repository@$Branch from GitHub"
-Reset-Machine
-$exitCode = Wait-Exit (Start-Exe install "-Silent -Source https://github.com/$Repository/archive/refs/heads/$Branch.zip")
-Show-Log $InstallLog
-# The repository's own config.json decides: a target date that has passed is refused.
-if ((Get-Log $InstallLog) -match 'has passed') {
-    Write-Host '  The target date has passed: nothing was installed.'
-    Test-That 'install.exe -Silent exited with 1' { $exitCode -eq 1 }
+$repoConfig = Get-Content "$RepoRoot\Src\config.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($repoConfig.github.imagePath -match '\.enc$') {
+    # A silent install cannot type the access key.
+    Write-Host '  Skipped: the image is encrypted and needs an access key.'
 }
 else {
-    Test-That 'install.exe -Silent exited with 0' { $exitCode -eq 0 }
-    Test-That 'install.ps1 logged success' { (Get-Log $InstallLog) -match 'Installed\.' }
-    Test-That 'uninstall.exe -Silent exited with 0' { (Wait-Exit (Start-Exe uninstall '-Silent')) -eq 0 }
+    Reset-Machine
+    $exitCode = Wait-Exit (Start-Exe install "-Silent -Source https://github.com/$Repository/archive/refs/heads/$Branch.zip")
+    Show-Log $InstallLog
+    # The repository's own config.json decides: a target date that has passed is refused.
+    if ((Get-Log $InstallLog) -match 'has passed') {
+        Write-Host '  The target date has passed: nothing was installed.'
+        Test-That 'install.exe -Silent exited with 1' { $exitCode -eq 1 }
+    }
+    else {
+        Test-That 'install.exe -Silent exited with 0' { $exitCode -eq 0 }
+        Test-That 'install.ps1 logged success' { (Get-Log $InstallLog) -match 'Installed\.' }
+        Test-That 'uninstall.exe -Silent exited with 0' { (Wait-Exit (Start-Exe uninstall '-Silent')) -eq 0 }
+    }
+    Test-NothingLeft
 }
-Test-NothingLeft
 
 # ---------------------------------------------------------------------------------------
 Write-Host "`n== 6. uninstall.exe when nothing is installed"
