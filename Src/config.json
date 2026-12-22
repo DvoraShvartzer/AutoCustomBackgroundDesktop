@@ -6,15 +6,15 @@
     "username": "DvoraShvartzer",
     "repository": "AutoCustomBackgroundDesktop",
     "branch": "main",
-    "imagePath": "backgrounds/1.jpg"
+    "imagePath": "backgrounds/Artboard 1@2x (1).png.enc"
   },
   "wallpaper": {
-    "targetDate": "2026-12-31",
+    "targetDate": "2027-01-17",
     "text": "...עוד {days} ימים",
     "time": "00:30",
     "targets": {
       "desktop": true,
-      "lockScreen": false
+      "lockScreen": true
     }
   }
 }
