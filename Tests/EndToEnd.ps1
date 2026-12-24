@@ -85,6 +85,7 @@ function New-Package([int]$DaysAhead, [switch]$Encrypted) {
     $config.github.imagePath = 'backgrounds/1.jpg'
     $config.wallpaper.targets.desktop = $true
     $config.wallpaper.targets.lockScreen = $false
+    $config.wallpaper | Add-Member -NotePropertyName liveClock -NotePropertyValue $true -Force
     if ($Encrypted) {
         # The picture is encrypted, as docs/index.html does, and the config names that file.
         $picture = [IO.File]::ReadAllBytes("$folder\backgrounds\1.jpg")
@@ -204,6 +205,36 @@ function Save-Screenshot($Window, [string]$Name) {
     finally { $graphics.Dispose(); $bitmap.Dispose() }
 }
 
+function Save-Desktop([string]$Name) {
+    # The whole screen, with all windows minimized as "Show desktop" does.
+    $shell = New-Object -ComObject Shell.Application
+    $shell.ToggleDesktop()
+    Start-Sleep -Seconds 3
+    $area = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $bitmap = [Drawing.Bitmap]::new($area.Width, $area.Height)
+    $graphics = [Drawing.Graphics]::FromImage($bitmap)
+    try {
+        $graphics.CopyFromScreen($area.X, $area.Y, 0, 0, $bitmap.Size)
+        $bitmap.Save((Join-Path $ScreenshotDir "$Name.png"))
+    }
+    finally { $graphics.Dispose(); $bitmap.Dispose() }
+    $shell.ToggleDesktop()
+    Start-Sleep -Seconds 1
+}
+
+function Wait-LiveClock([bool]$Running) {
+    # True once the live clock's process runs and showed its window, or once it ended.
+    $deadline = (Get-Date).AddSeconds(40)
+    do {
+        $processes = @(Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" | Where-Object { $_.CommandLine -match 'live_clock\.ps1' })
+        if (-not $Running -and -not $processes.Count) { return $true }
+        if ($Running -and $processes.Count -eq 1 -and (Get-Log "$AppDir\logs\live_clock.log") -match 'Shown at') { return $true }
+        Start-Sleep -Seconds 1
+    } while ((Get-Date) -lt $deadline)
+    Show-Log "$AppDir\logs\live_clock.log"
+    return $false
+}
+
 # --- Checks ---------------------------------------------------------------------------
 
 function Test-Installed([bool]$LockScreen) {
@@ -214,12 +245,14 @@ function Test-Installed([bool]$LockScreen) {
     Test-That 'the task runs daily and at logon' { (Get-ScheduledTask -TaskName $TaskName).Triggers.Count -eq 2 }
     Test-That 'the first run set the desktop wallpaper' { $logs -match 'Desktop wallpaper set' }
     Test-That 'Windows uses it as the desktop wallpaper' { (Get-ItemProperty 'HKCU:\Control Panel\Desktop').Wallpaper -like '*\wallpaper_countdown_images\desktop-*.png' }
+    Test-That 'the live clock is on the desktop' { Wait-LiveClock $true }
     Test-That "the lock screen choice was saved ($LockScreen)" { (Get-Content "$AppDir\settings.json" -Raw | ConvertFrom-Json).targets.lockScreen -eq $LockScreen }
     Test-That "the lock screen was set only if chosen ($LockScreen)" { (Test-Path "$AppDir\cache\lockscreen-applied.flag") -eq $LockScreen }
 }
 
 function Test-NothingLeft {
     Test-That 'the app folder is gone' { -not (Test-Path $AppDir) }
+    Test-That 'the live clock ended' { Wait-LiveClock $false }
     Test-That 'no staging folder is left' { -not (Test-Path "$AppDir.new") }
     Test-That 'no pictures are left in TEMP' { -not (Test-Path "$env:TEMP\wallpaper_countdown_images") }
     Test-That 'the scheduled task is gone' { -not (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) }
@@ -363,6 +396,8 @@ else {
     else {
         Test-That 'install.exe -Silent exited with 0' { $exitCode -eq 0 }
         Test-That 'install.ps1 logged success' { (Get-Log $InstallLog) -match 'Installed\.' }
+        if ($repoConfig.wallpaper.liveClock) { Test-That 'the live clock is on the desktop' { Wait-LiveClock $true } }
+        try { Save-Desktop '9-desktop' } catch { Write-Host "  No picture of the desktop: $_" }
         Test-That 'uninstall.exe -Silent exited with 0' { (Wait-Exit (Start-Exe uninstall '-Silent')) -eq 0 }
     }
     Test-NothingLeft

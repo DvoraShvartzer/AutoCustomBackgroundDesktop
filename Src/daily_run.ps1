@@ -61,6 +61,21 @@ function Get-Targets($Config) {
     return $Config.wallpaper.targets
 }
 
+function Restart-LiveClock([bool]$Enabled) {
+    # Ends the running clock, and starts one with today's config.json if it is enabled.
+    # Its failure does not matter: the wallpaper is complete without it.
+    try {
+        $script = Join-Path $PSScriptRoot 'live_clock.ps1'
+        Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" |
+            Where-Object { $_.CommandLine -and $_.CommandLine.Contains($script) } |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        if (-not $Enabled) { return }
+        Start-Process powershell.exe -WindowStyle Hidden -WorkingDirectory $env:WINDIR -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$script`""
+        Write-Log 'Live clock started.'
+    }
+    catch { Write-Log "The live clock was not started: $_" }
+}
+
 function Request-Key([byte[]]$Encrypted) {
     # Asks the user for the key at most once every 20 hours, and keeps it only if it
     # decrypts the image. Returns the decrypted image, or $null.
@@ -149,6 +164,7 @@ try {
         Set-Content -LiteralPath (Join-Path $CacheDir 'lockscreen-applied.flag') -Value ''
         Write-Log 'Lock screen set.'
     }
+    Restart-LiveClock ($config.wallpaper.liveClock -eq $true -and $targets.desktop -ne $false)
 }
 catch {
     Write-Log "Failed: $_"
