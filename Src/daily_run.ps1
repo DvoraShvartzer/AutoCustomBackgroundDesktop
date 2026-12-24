@@ -129,7 +129,8 @@ try {
 
     $text = $config.wallpaper.text.Replace('{days}', $days)
     $wallpaper = Join-Path $ImagesDir 'wallpaper.png'
-    Export-CountdownImage (Get-BaseImage $config) $wallpaper $text
+    # The title and the names are optional in config.json.
+    Export-CountdownImage (Get-BaseImage $config) $wallpaper $text -Title $config.wallpaper.title -Names $config.wallpaper.names -Date ([datetime]$config.wallpaper.targetDate)
 
     $targets = Get-Targets $config
     if ($targets.desktop -ne $false) {

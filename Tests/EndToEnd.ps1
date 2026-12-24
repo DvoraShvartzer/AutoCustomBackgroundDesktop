@@ -34,8 +34,25 @@ $Sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $TaskName = "ChangeWallpaperEveryDay-$Sid"
 $InstallLog = Join-Path $env:USERPROFILE 'AppData\Local\Temp\wallpaper_countdown_install.log'
 $UninstallLog = Join-Path $env:TEMP 'wallpaper_countdown_uninstall.log'
-$InstallTitle = 'התקנת שעון הספירה לאחור'
-$UninstallTitle = 'הסרת שעון הספירה לאחור'
+# The windows' Hebrew texts, escaped so that this file is plain ASCII: Windows PowerShell
+# misreads Hebrew in a file that lost its UTF-8 BOM.
+$Label = @{
+    InstallTitle = [regex]::Unescape('\u05d4\u05ea\u05e7\u05e0\u05ea \u05e9\u05e2\u05d5\u05df \u05d4\u05e1\u05e4\u05d9\u05e8\u05d4 \u05dc\u05d0\u05d7\u05d5\u05e8')
+    UninstallTitle = [regex]::Unescape('\u05d4\u05e1\u05e8\u05ea \u05e9\u05e2\u05d5\u05df \u05d4\u05e1\u05e4\u05d9\u05e8\u05d4 \u05dc\u05d0\u05d7\u05d5\u05e8')
+    Close = [regex]::Unescape('\u05e1\u05d2\u05d9\u05e8\u05d4')
+    Next = [regex]::Unescape('\u05d4\u05d1\u05d0')
+    LockScreen = [regex]::Unescape('\u05de\u05e1\u05da \u05d4\u05e0\u05e2\u05d9\u05dc\u05d4')
+    Install = [regex]::Unescape('\u05d4\u05ea\u05e7\u05e0\u05d4')
+    Finish = [regex]::Unescape('\u05e1\u05d9\u05d5\u05dd')
+    Uninstall = [regex]::Unescape('\u05d4\u05e1\u05e8\u05d4')
+    SettingsSubtitle = [regex]::Unescape('\u05de\u05ea\u05d9 \u05d5\u05d0\u05d9\u05e4\u05d4 \u05dc\u05d4\u05e6\u05d9\u05d2 \u05d0\u05ea \u05d4\u05e1\u05e4\u05d9\u05e8\u05d4')
+    KeySubtitle = [regex]::Unescape('\u05d4\u05ea\u05de\u05d5\u05e0\u05d5\u05ea \u05de\u05d5\u05e6\u05e4\u05e0\u05d5\u05ea')
+    WrongKey = [regex]::Unescape('\u05d4\u05e7\u05d5\u05d3 \u05e9\u05d2\u05d5\u05d9, \u05e0\u05e1\u05d5 \u05e9\u05d5\u05d1.')
+    KeyWindowTitle = [regex]::Unescape('\u05e7\u05d5\u05d3 \u05d2\u05d9\u05e9\u05d4 - \u05e9\u05e2\u05d5\u05df \u05d4\u05e1\u05e4\u05d9\u05e8\u05d4 \u05dc\u05d0\u05d7\u05d5\u05e8')
+    Later = [regex]::Unescape('\u05d0\u05d7\u05e8 \u05db\u05da')
+}
+$InstallTitle = $Label.InstallTitle
+$UninstallTitle = $Label.UninstallTitle
 $failures = 0
 New-Item -ItemType Directory -Force -Path $ScreenshotDir | Out-Null
 
@@ -226,7 +243,7 @@ function Close-Window($Window, [string]$Name, [string]$Problem) {
     if (-not $Window) { return }
     try {
         Save-Screenshot $Window "$Name-failed"
-        Invoke-Control $Window 'סגירה' 10
+        Invoke-Control $Window $Label.Close 10
     }
     catch { Write-Host "  Could not close the window: $_" }
 }
@@ -251,18 +268,18 @@ $process = Start-Exe install "-Source $package"
 $window = $null
 try {
     $window = Find-Window $InstallTitle $process
-    Wait-Control $window 'הבא' | Out-Null
+    Wait-Control $window $Label.Next | Out-Null
     Save-Screenshot $window '1-install-welcome'
-    Invoke-Control $window 'הבא'
-    Invoke-Control $window 'מסך הנעילה'
-    Wait-Control $window 'התקנה' | Out-Null
+    Invoke-Control $window $Label.Next
+    Invoke-Control $window $Label.LockScreen
+    Wait-Control $window $Label.Install | Out-Null
     Save-Screenshot $window '2-install-settings'
-    Invoke-Control $window 'התקנה'
+    Invoke-Control $window $Label.Install
     Start-Sleep -Seconds 1
     Save-Screenshot $window '3-install-progress'
-    Wait-Control $window 'סיום' 600 | Out-Null
+    Wait-Control $window $Label.Finish 600 | Out-Null
     Save-Screenshot $window '4-install-done'
-    Invoke-Control $window 'סיום'
+    Invoke-Control $window $Label.Finish
 }
 catch { Close-Window $window '1-install' $_ }
 $exitCode = Wait-Exit $process 60
@@ -276,12 +293,12 @@ $process = Start-Exe uninstall
 $window = $null
 try {
     $window = Find-Window $UninstallTitle $process
-    Wait-Control $window 'הסרה' | Out-Null
+    Wait-Control $window $Label.Uninstall | Out-Null
     Save-Screenshot $window '5-uninstall-confirm'
-    Invoke-Control $window 'הסרה'
-    Wait-Control $window 'סגירה' 300 | Out-Null
+    Invoke-Control $window $Label.Uninstall
+    Wait-Control $window $Label.Close 300 | Out-Null
     Save-Screenshot $window '6-uninstall-done'
-    Invoke-Control $window 'סגירה'
+    Invoke-Control $window $Label.Close
 }
 catch { Close-Window $window '2-uninstall' $_ }
 $exitCode = Wait-Exit $process 60
@@ -319,9 +336,9 @@ $process = Start-Exe install "-Source $(New-Package -1)"
 $window = $null
 try {
     $window = Find-Window $InstallTitle $process
-    Wait-Control $window 'סגירה' | Out-Null
+    Wait-Control $window $Label.Close | Out-Null
     Save-Screenshot $window '7-install-ended'
-    Invoke-Control $window 'סגירה'
+    Invoke-Control $window $Label.Close
 }
 catch { Close-Window $window '4-install-ended' $_ }
 $exitCode = Wait-Exit $process 60
@@ -358,9 +375,9 @@ $process = Start-Exe uninstall
 $window = $null
 try {
     $window = Find-Window $UninstallTitle $process
-    Wait-Control $window 'סגירה' | Out-Null
+    Wait-Control $window $Label.Close | Out-Null
     Save-Screenshot $window '8-uninstall-not-installed'
-    Invoke-Control $window 'סגירה'
+    Invoke-Control $window $Label.Close
 }
 catch { Close-Window $window '6-uninstall-not-installed' $_ }
 Test-That 'uninstall.exe exited with 0' { (Wait-Exit $process 60) -eq 0 }
@@ -373,21 +390,21 @@ $process = Start-Exe install "-Source $(New-Package 5 -Encrypted)"
 $window = $null
 try {
     $window = Find-Window $InstallTitle $process
-    Wait-Control $window 'הבא' | Out-Null
-    Invoke-Control $window 'הבא'
-    Wait-Control $window 'מתי ואיפה להציג את הספירה' | Out-Null
-    Invoke-Control $window 'הבא'
-    Wait-Control $window 'התמונות מוצפנות' | Out-Null
+    Wait-Control $window $Label.Next | Out-Null
+    Invoke-Control $window $Label.Next
+    Wait-Control $window $Label.SettingsSubtitle | Out-Null
+    Invoke-Control $window $Label.Next
+    Wait-Control $window $Label.KeySubtitle | Out-Null
     Enter-Text $window 'a wrong key'
-    Invoke-Control $window 'התקנה'
-    Wait-Control $window 'הקוד שגוי, נסו שוב.' 60 | Out-Null
+    Invoke-Control $window $Label.Install
+    Wait-Control $window $Label.WrongKey 60 | Out-Null
     Save-Screenshot $window '10-key-wrong'
     Enter-Text $window $AccessKey
     Save-Screenshot $window '11-key-typed'
-    Invoke-Control $window 'התקנה'
-    Wait-Control $window 'סיום' 600 | Out-Null
+    Invoke-Control $window $Label.Install
+    Wait-Control $window $Label.Finish 600 | Out-Null
     Save-Screenshot $window '12-key-done'
-    Invoke-Control $window 'סיום'
+    Invoke-Control $window $Label.Finish
 }
 catch { Close-Window $window '8-install-key' $_ }
 $exitCode = Wait-Exit $process 60
@@ -419,7 +436,7 @@ Set-Content "$PSScriptRoot\result.txt" "asked, typed [$key]"
 $probe = Start-Process wscript.exe -ArgumentList "`"$probeDir\run_hidden.vbs`"" -PassThru
 $window = $null
 try {
-    $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, 'קוד גישה - שעון הספירה לאחור')
+    $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $Label.KeyWindowTitle)
     $deadline = (Get-Date).AddSeconds(40)
     do {
         $window = [Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $condition)
@@ -428,7 +445,7 @@ try {
     Test-That 'the key window opened and is visible' { $window -and -not $window.Current.IsOffscreen }
     if ($window) {
         Save-Screenshot $window '9-key-prompt'
-        Invoke-Control $window 'אחר כך' 10
+        Invoke-Control $window $Label.Later 10
     }
 }
 catch { Write-Host "  $_" }

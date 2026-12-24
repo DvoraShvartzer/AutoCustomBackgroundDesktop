@@ -10,6 +10,8 @@
   },
   "wallpaper": {
     "targetDate": "2027-01-17",
+    "title": "הספירה לחתונה של",
+    "names": "ציפי & בצלאל",
     "text": "...עוד {days} ימים",
     "time": "00:30",
     "targets": {
